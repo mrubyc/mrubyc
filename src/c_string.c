@@ -383,24 +383,45 @@ int mrbc_string_utf8_size(const char *str)
 //================================================================
 /*! Get validated byte length of a UTF-8 character within bounds
 
-  Returns the actual byte length of the character at str, treating any
-  incomplete or invalid sequence as a single byte. This ensures that
-  isolated leading bytes (no continuation bytes following) and isolated
-  continuation bytes are each counted as one character.
+  Returns the byte length of the character at str. A sequence that is
+  not valid UTF-8 under RFC 3629 counts as a single byte. This covers
+  an isolated continuation byte, an incomplete sequence, an overlong
+  form, a UTF-16 surrogate and a codepoint above U+10FFFF. CRuby and
+  mruby count characters in the same way.
 
-  @param  str     pointer to current position
+  Every function that walks a string by character must use this, so
+  that all of them see the same character boundaries.
+
+  @param  str     pointer to current position (str < end)
   @param  end     pointer past the end of the string buffer
   @return         validated byte length (always >= 1)
 */
-static int utf8_validated_char_len(const char *str, const char *end)
+int mrbc_string_utf8_char_len(const char *str, const char *end)
 {
-  int char_len = mrbc_string_utf8_size(str);
+  const unsigned char *s = (const unsigned char *)str;
+  unsigned char lo = 0x80;                 // range of the second byte
+  unsigned char hi = 0xBF;
+  int char_len;
 
-  if( char_len == 0 ) return 1;            // isolated continuation byte
-  if( str + char_len > end ) return 1;     // incomplete sequence at end
+  if( s[0] < 0xC2 ) return 1;              // ASCII, continuation, C0 or C1
+  if( s[0] < 0xE0 ) {
+    char_len = 2;
+  } else if( s[0] < 0xF0 ) {
+    char_len = 3;
+    if( s[0] == 0xE0 ) lo = 0xA0;          // overlong
+    if( s[0] == 0xED ) hi = 0x9F;          // UTF-16 surrogate
+  } else if( s[0] < 0xF5 ) {
+    char_len = 4;
+    if( s[0] == 0xF0 ) lo = 0x90;          // overlong
+    if( s[0] == 0xF4 ) hi = 0x8F;          // above U+10FFFF
+  } else {
+    return 1;                              // F5..FF
+  }
 
-  for( int j = 1; j < char_len; j++ ) {
-    if( ((unsigned char)str[j] & 0xC0) != 0x80 ) return 1; // invalid continuation
+  if( end - str < char_len ) return 1;     // incomplete sequence at end
+  if( s[1] < lo || hi < s[1] ) return 1;
+  for( int j = 2; j < char_len; j++ ) {
+    if( (s[j] & 0xC0) != 0x80 ) return 1;  // invalid continuation
   }
   return char_len;
 }
@@ -423,7 +444,7 @@ int mrbc_string_char_size(const char *str, int len)
   const char *end = str + len;
 
   while( str < end ) {
-    int char_len = utf8_validated_char_len(str, end);
+    int char_len = mrbc_string_utf8_char_len(str, end);
     count++;
     str += char_len;
   }
@@ -446,7 +467,7 @@ int mrbc_string_chars2bytes(mrbc_value *src, int off, int idx)
   int bytes = 0;
 
   for( int i = 0; i < idx && str < end; i++ ) {
-    int char_len = utf8_validated_char_len(str, end);
+    int char_len = mrbc_string_utf8_char_len(str, end);
     bytes += char_len;
     str += char_len;
   }
@@ -464,13 +485,12 @@ int mrbc_string_chars2bytes(mrbc_value *src, int off, int idx)
 int mrbc_string_bytes2chars(const mrbc_value *src, int byte_index)
 {
   const char *str = mrbc_string_cstr(src);
+  const char *end = str + src->string->size;
   const char *target = str + byte_index;
   int count = 0;
 
   while( str < target ) {
-    int char_len = mrbc_string_utf8_size(str);
-    if( char_len == 0 ) char_len = 1;
-    str += char_len;
+    str += mrbc_string_utf8_char_len(str, end);
     count++;
   }
   return (str == target) ? count : -1;
@@ -482,33 +502,26 @@ int mrbc_string_bytes2chars(const mrbc_value *src, int byte_index)
 /*! Decode a UTF-8 character to codepoint
 
   @param  str     pointer to UTF-8 character
+  @param  end     pointer past the end of the string buffer
   @param  len_out output: byte length consumed
   @return         Unicode codepoint, or -1 if invalid
 */
-static int32_t unicode_decode_utf8(const uint8_t *str, int *len_out)
+static int32_t unicode_decode_utf8(const uint8_t *str, const uint8_t *end, int *len_out)
 {
   uint8_t c = str[0];
-  int32_t cp;
-  int len;
+  int len = mrbc_string_utf8_char_len((const char *)str, (const char *)end);
 
-  if( (c & 0x80) == 0 ) {
-    cp = c;
-    len = 1;
-  } else if( (c & 0xE0) == 0xC0 ) {
-    cp = (c & 0x1F) << 6 | (str[1] & 0x3F);
-    len = 2;
-  } else if( (c & 0xF0) == 0xE0 ) {
-    cp = (c & 0x0F) << 12 | (str[1] & 0x3F) << 6 | (str[2] & 0x3F);
-    len = 3;
-  } else if( (c & 0xF8) == 0xF0 ) {
-    cp = (c & 0x07) << 18 | (str[1] & 0x3F) << 12 | (str[2] & 0x3F) << 6 | (str[3] & 0x3F);
-    len = 4;
-  } else {
-    *len_out = 1;
-    return -1;
-  }
   *len_out = len;
-  return cp;
+  switch( len ) {
+  case 2:
+    return (c & 0x1F) << 6 | (str[1] & 0x3F);
+  case 3:
+    return (c & 0x0F) << 12 | (str[1] & 0x3F) << 6 | (str[2] & 0x3F);
+  case 4:
+    return (c & 0x07) << 18 | (str[1] & 0x3F) << 12 | (str[2] & 0x3F) << 6 | (str[3] & 0x3F);
+  default:
+    return (c < 0x80) ? c : -1;
+  }
 }
 
 
@@ -648,11 +661,12 @@ int mrbc_string_upcase(mrbc_value *str)
   int needs_realloc = 0;
   for( int i = 0; i < len; ) {
     int char_len;
-    int32_t cp = unicode_decode_utf8(data + i, &char_len);
+    int32_t cp = unicode_decode_utf8(data + i, data + len, &char_len);
     int32_t upper_cp = unicode_upcase_codepoint(cp);
 
     uint8_t buf[4];
-    int new_char_len = unicode_encode_utf8(upper_cp, buf);
+    int new_char_len = char_len;
+    if( upper_cp != cp ) new_char_len = unicode_encode_utf8(upper_cp, buf);
     new_len += new_char_len;
     if( new_char_len != char_len ) needs_realloc = 1;
     i += char_len;
@@ -666,12 +680,17 @@ int mrbc_string_upcase(mrbc_value *str)
     int j = 0;
     for( int i = 0; i < len; ) {
       int char_len;
-      int32_t cp = unicode_decode_utf8(data + i, &char_len);
+      int32_t cp = unicode_decode_utf8(data + i, data + len, &char_len);
       int32_t upper_cp = unicode_upcase_codepoint(cp);
 
-      int new_char_len = unicode_encode_utf8(upper_cp, new_data + j);
-      if( upper_cp != cp ) count++;
-      j += new_char_len;
+      // An unchanged character (an invalid byte too) keeps its own bytes.
+      if( upper_cp != cp ) {
+        j += unicode_encode_utf8(upper_cp, new_data + j);
+        count++;
+      } else {
+        memcpy(new_data + j, data + i, char_len);
+        j += char_len;
+      }
       i += char_len;
     }
     new_data[new_len] = '\0';
@@ -683,7 +702,7 @@ int mrbc_string_upcase(mrbc_value *str)
     // In-place conversion
     for( int i = 0; i < len; ) {
       int char_len;
-      int32_t cp = unicode_decode_utf8(data + i, &char_len);
+      int32_t cp = unicode_decode_utf8(data + i, data + len, &char_len);
       int32_t upper_cp = unicode_upcase_codepoint(cp);
 
       if( upper_cp != cp ) {
@@ -715,11 +734,12 @@ int mrbc_string_downcase(mrbc_value *str)
   int needs_realloc = 0;
   for( int i = 0; i < len; ) {
     int char_len;
-    int32_t cp = unicode_decode_utf8(data + i, &char_len);
+    int32_t cp = unicode_decode_utf8(data + i, data + len, &char_len);
     int32_t lower_cp = unicode_downcase_codepoint(cp);
 
     uint8_t buf[4];
-    int new_char_len = unicode_encode_utf8(lower_cp, buf);
+    int new_char_len = char_len;
+    if( lower_cp != cp ) new_char_len = unicode_encode_utf8(lower_cp, buf);
     new_len += new_char_len;
     if( new_char_len != char_len ) needs_realloc = 1;
     i += char_len;
@@ -733,12 +753,17 @@ int mrbc_string_downcase(mrbc_value *str)
     int j = 0;
     for( int i = 0; i < len; ) {
       int char_len;
-      int32_t cp = unicode_decode_utf8(data + i, &char_len);
+      int32_t cp = unicode_decode_utf8(data + i, data + len, &char_len);
       int32_t lower_cp = unicode_downcase_codepoint(cp);
 
-      int new_char_len = unicode_encode_utf8(lower_cp, new_data + j);
-      if( lower_cp != cp ) count++;
-      j += new_char_len;
+      // An unchanged character (an invalid byte too) keeps its own bytes.
+      if( lower_cp != cp ) {
+        j += unicode_encode_utf8(lower_cp, new_data + j);
+        count++;
+      } else {
+        memcpy(new_data + j, data + i, char_len);
+        j += char_len;
+      }
       i += char_len;
     }
     new_data[new_len] = '\0';
@@ -750,7 +775,7 @@ int mrbc_string_downcase(mrbc_value *str)
     // In-place conversion
     for( int i = 0; i < len; ) {
       int char_len;
-      int32_t cp = unicode_decode_utf8(data + i, &char_len);
+      int32_t cp = unicode_decode_utf8(data + i, data + len, &char_len);
       int32_t lower_cp = unicode_downcase_codepoint(cp);
 
       if( lower_cp != cp ) {
@@ -1373,9 +1398,8 @@ static void c_string_inspect(mrbc_vm *vm, mrbc_value v[], int argc)
       mrbc_string_append_cstr(&ret, buf);
       i++;
     } else {
-      int char_len = utf8_validated_char_len(s + i, s + size);
-      int raw_len = mrbc_string_utf8_size(s + i);
-      if( raw_len >= 2 && char_len == raw_len ) {
+      int char_len = mrbc_string_utf8_char_len(s + i, s + size);
+      if( char_len >= 2 ) {
         // Valid multi-byte UTF-8 character: output as-is
         mrbc_string_append_cbuf(&ret, s + i, char_len);
         i += char_len;
@@ -1419,7 +1443,7 @@ static void c_string_ord(mrbc_vm *vm, mrbc_value v[], int argc)
 #if MRBC_USE_STRING_UTF8
   const uint8_t *s = (const uint8_t *)mrbc_string_cstr(v);
   const char *end = mrbc_string_cstr(v) + mrbc_string_size(v);
-  int char_len = utf8_validated_char_len((const char *)s, end);
+  int char_len = mrbc_string_utf8_char_len((const char *)s, end);
   mrbc_int_t codepoint;
 
   if( char_len == 1 ) {
@@ -1587,8 +1611,8 @@ static void c_string_split(mrbc_vm *vm, mrbc_value v[], int argc)
     if( mrbc_string_size(&sep) == 0 ) {
 #if MRBC_USE_STRING_UTF8
       // Get UTF-8 character length at current offset
-      int char_len = mrbc_string_utf8_size(mrbc_string_cstr(&v[0]) + offset);
-      if( char_len == 0 ) char_len = 1;  // skip invalid byte
+      const char *s = mrbc_string_cstr(&v[0]);
+      int char_len = mrbc_string_utf8_char_len(s + offset, s + mrbc_string_size(&v[0]));
       pos = (offset + char_len < mrbc_string_size(&v[0])) ? offset : -1;
       len = char_len;
       sep_len = char_len;  // advance by character length
@@ -1739,28 +1763,26 @@ static void c_string_to_sym(mrbc_vm *vm, mrbc_value v[], int argc)
 /*! Decode UTF-8 character to codepoint
     Returns codepoint and advances *str by the number of bytes consumed
 */
-static int32_t tr_utf8_decode(const char **str)
+static int32_t tr_utf8_decode(const char **str, const char *end)
 {
   const unsigned char *s = (const unsigned char *)*str;
   int32_t codepoint;
-  int len;
+  int len = mrbc_string_utf8_char_len(*str, end);
 
-  if( s[0] < 0x80 ) {
-    codepoint = s[0];
-    len = 1;
-  } else if( (s[0] & 0xE0) == 0xC0 ) {
+  switch( len ) {
+  case 2:
     codepoint = ((s[0] & 0x1F) << 6) | (s[1] & 0x3F);
-    len = 2;
-  } else if( (s[0] & 0xF0) == 0xE0 ) {
+    break;
+  case 3:
     codepoint = ((s[0] & 0x0F) << 12) | ((s[1] & 0x3F) << 6) | (s[2] & 0x3F);
-    len = 3;
-  } else if( (s[0] & 0xF8) == 0xF0 ) {
+    break;
+  case 4:
     codepoint = ((s[0] & 0x07) << 18) | ((s[1] & 0x3F) << 12) | ((s[2] & 0x3F) << 6) | (s[3] & 0x3F);
-    len = 4;
-  } else {
-    // Invalid UTF-8, treat as single byte
+    break;
+  default:
+    // ASCII, or invalid UTF-8 treated as a single byte
     codepoint = s[0];
-    len = 1;
+    break;
   }
 
   *str += len;
@@ -1801,12 +1823,12 @@ static struct tr_pattern_utf8 *tr_parse_pattern_utf8(mrbc_vm *vm, const mrbc_val
 
   while( pattern < pattern_end ) {
     const char *start = pattern;
-    int32_t first_cp = tr_utf8_decode(&pattern);
+    int32_t first_cp = tr_utf8_decode(&pattern, pattern_end);
 
     // Check if this is a range pattern (cp1 - cp2)
     if( pattern < pattern_end && *pattern == '-' && (pattern + 1) < pattern_end ) {
       pattern++;  // skip '-'
-      int32_t second_cp = tr_utf8_decode(&pattern);
+      int32_t second_cp = tr_utf8_decode(&pattern, pattern_end);
 
       // Create range pattern
       struct tr_pattern_utf8 *pat1 = mrbc_alloc(vm, sizeof(struct tr_pattern_utf8) + 2 * sizeof(int32_t));
@@ -1833,12 +1855,12 @@ static struct tr_pattern_utf8 *tr_parse_pattern_utf8(mrbc_vm *vm, const mrbc_val
 
       while( scan < pattern_end ) {
         const char *next = scan;
-        tr_utf8_decode(&next);
+        tr_utf8_decode(&next, pattern_end);
         // Check if next char starts a range
         if( next < pattern_end && *next == '-' && (next + 1) < pattern_end ) {
           break;  // stop before this char, it's part of a range
         }
-        tr_utf8_decode(&scan);
+        tr_utf8_decode(&scan, pattern_end);
         count++;
       }
 
@@ -1853,7 +1875,7 @@ static struct tr_pattern_utf8 *tr_parse_pattern_utf8(mrbc_vm *vm, const mrbc_val
       // Fill in codepoints
       const char *p = start;
       for( int i = 0; i < count; i++ ) {
-	pat1->codepoints[i] = tr_utf8_decode(&p);
+	pat1->codepoints[i] = tr_utf8_decode(&p, pattern_end);
       }
       pattern = p;
 
@@ -1941,7 +1963,7 @@ static int tr_main_utf8(mrbc_vm *vm, mrbc_value v[], int argc)
 
   while( s < end ) {
     const char *char_start = s;
-    int32_t cp = tr_utf8_decode(&s);
+    int32_t cp = tr_utf8_decode(&s, end);
     int char_len = s - char_start;
 
     int n = tr_find_codepoint(pat, cp);
@@ -2309,30 +2331,17 @@ static void c_string_encoding(mrbc_vm *vm, mrbc_value v[], int argc)
 */
 static void c_string_valid_encoding(mrbc_vm *vm, mrbc_value v[], int argc)
 {
-  const uint8_t *s = (const uint8_t *)mrbc_string_cstr(&v[0]);
-  int len = mrbc_string_size(&v[0]);
-  int i = 0;
+  const char *s = mrbc_string_cstr(&v[0]);
+  const char *end = s + mrbc_string_size(&v[0]);
 
-  while( i < len ) {
-    int char_len = mrbc_string_utf8_size((const char *)&s[i]);
-    if( char_len == 0 ) {
-      // Invalid leading byte or continuation byte at start
+  while( s < end ) {
+    int char_len = mrbc_string_utf8_char_len(s, end);
+    if( char_len == 1 && ((unsigned char)*s & 0x80) ) {
+      // A non-ASCII byte that is not part of a valid sequence
       SET_BOOL_RETURN(0);
       return;
     }
-    if( i + char_len > len ) {
-      // Truncated sequence
-      SET_BOOL_RETURN(0);
-      return;
-    }
-    // Verify continuation bytes
-    for( int j = 1; j < char_len; j++ ) {
-      if( (s[i + j] & 0xC0) != 0x80 ) {
-        SET_BOOL_RETURN(0);
-        return;
-      }
-    }
-    i += char_len;
+    s += char_len;
   }
 
   SET_BOOL_RETURN(1);
@@ -2371,9 +2380,7 @@ static void c_string_chars(mrbc_vm *vm, mrbc_value v[], int argc)
   int i = 0;
   int idx = 0;
   while( i < len ) {
-    int char_len = mrbc_string_utf8_size((const char *)&s[i]);
-    if( char_len == 0 ) char_len = 1;  // skip invalid byte
-    if( i + char_len > len ) char_len = len - i;
+    int char_len = mrbc_string_utf8_char_len((const char *)&s[i], (const char *)s + len);
 
     mrbc_value ch = mrbc_string_new(vm, &s[i], char_len);
     mrbc_array_set(&ret, idx++, &ch);
@@ -2405,13 +2412,13 @@ static void c_string_reverse(mrbc_vm *vm, mrbc_value v[], int argc)
     return;
   }
 
+  // The walk must find the same boundaries as mrbc_string_char_size(),
+  // or offsets[] is left partly unset.
   int i = 0;
   int idx = 0;
   while( i < len ) {
     offsets[idx++] = i;
-    int char_len = mrbc_string_utf8_size((const char *)&s[i]);
-    if( char_len == 0 ) char_len = 1;
-    i += char_len;
+    i += mrbc_string_utf8_char_len((const char *)&s[i], (const char *)s + len);
   }
   offsets[idx] = len;
 
@@ -2443,13 +2450,13 @@ static void c_string_reverse_self(mrbc_vm *vm, mrbc_value v[], int argc)
   int *offsets = mrbc_raw_alloc(sizeof(int) * (char_count + 1));
   if( offsets == NULL ) return;
 
+  // The walk must find the same boundaries as mrbc_string_char_size(),
+  // or offsets[] is left partly unset.
   int i = 0;
   int idx = 0;
   while( i < len ) {
     offsets[idx++] = i;
-    int char_len = mrbc_string_utf8_size((const char *)&s[i]);
-    if( char_len == 0 ) char_len = 1;
-    i += char_len;
+    i += mrbc_string_utf8_char_len((const char *)&s[i], (const char *)s + len);
   }
   offsets[idx] = len;
 
