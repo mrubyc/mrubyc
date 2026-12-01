@@ -685,4 +685,97 @@ class StringUtf8Test < Picotest::Test
     assert_equal "\"a\\x80b\"", "a\x80b".inspect
   end
 
+  #
+  # RFC 3629: overlong forms, UTF-16 surrogates and codepoints above
+  # U+10FFFF are not valid. Each byte of them counts as one character,
+  # as in CRuby and mruby.
+  #
+  description "the smallest and largest valid sequences are one character"
+  def test_rfc3629_boundaries_valid
+    ["\xC2\x80", "\xE0\xA0\x80", "\xED\x9F\xBF", "\xEE\x80\x80",
+     "\xF0\x90\x80\x80", "\xF4\x8F\xBF\xBF"].each do |s|
+      assert_equal 1, s.size
+      assert_equal true, s.valid_encoding?
+    end
+  end
+
+  description "sequences outside RFC 3629 count one character per byte"
+  def test_rfc3629_invalid_sequences
+    assert_equal 2, "\xC0\x80".size          # overlong
+    assert_equal 2, "\xC1\xBF".size          # overlong
+    assert_equal 3, "\xE0\x9F\xBF".size      # overlong
+    assert_equal 3, "\xED\xA0\x80".size      # UTF-16 surrogate
+    assert_equal 4, "\xF0\x8F\xBF\xBF".size  # overlong
+    assert_equal 4, "\xF4\x90\x80\x80".size  # above U+10FFFF
+    assert_equal 4, "\xF5\x80\x80\x80".size  # lead byte F5
+  end
+
+  description "valid_encoding? is false for sequences outside RFC 3629"
+  def test_rfc3629_invalid_valid_encoding
+    ["\xC0\x80", "\xC1\xBF", "\xE0\x9F\xBF", "\xED\xA0\x80",
+     "\xF0\x8F\xBF\xBF", "\xF4\x90\x80\x80", "\xF5\x80\x80\x80"].each do |s|
+      assert_equal false, s.valid_encoding?
+    end
+  end
+
+  description "inspect escapes sequences outside RFC 3629"
+  def test_rfc3629_invalid_inspect
+    assert_equal "\"\\xC0\\x80\"", "\xC0\x80".inspect
+    assert_equal "\"\\xED\\xA0\\x80\"", "\xED\xA0\x80".inspect
+  end
+
+  description "slice of an overlong sequence returns its first byte"
+  def test_rfc3629_invalid_slice
+    assert_equal "\xC0", "\xC0\x80"[0]
+    assert_equal "\x80", "\xC0\x80"[1]
+  end
+
+  #
+  # Every method sees the same character boundaries as String#size.
+  #
+  description "chars splits an invalid sequence into single bytes"
+  def test_chars_invalid_utf8
+    assert_equal ["\xE3", "a"], "\xE3a".chars
+    assert_equal ["\xE3", "\x81"], "\xE3\x81".chars
+    assert_equal ["\xC0", "\x80"], "\xC0\x80".chars
+  end
+
+  description "split with an empty separator splits an invalid sequence into single bytes"
+  def test_split_empty_invalid_utf8
+    assert_equal ["\xE3", "a"], "\xE3a".split("")
+  end
+
+  description "index counts an invalid byte as one character"
+  def test_index_invalid_utf8
+    assert_equal 1, "\xE3a".index("a")
+    assert_equal 2, "\xC0\x80a".index("a")
+  end
+
+  description "reverse keeps an invalid byte as one character"
+  def test_reverse_invalid_utf8
+    assert_equal "a\xE3", "\xE3a".reverse
+    assert_equal "cba\xE3\xE3\xE3", "\xE3\xE3\xE3abc".reverse
+    assert_equal "y\x80\xA0\xEDx", "x\xED\xA0\x80y".reverse
+  end
+
+  description "reverse! keeps an invalid byte as one character"
+  def test_reverse_self_invalid_utf8
+    s = "\xE3a"
+    s.reverse!
+    assert_equal "a\xE3", s
+  end
+
+  # CRuby and mruby raise ArgumentError for these. mruby/c keeps an
+  # invalid byte as it is and converts the characters after it.
+  description "tr does not take the bytes after a truncated sequence"
+  def test_tr_invalid_utf8
+    assert_equal "\xE3b", "\xE3a".tr("a", "b")
+  end
+
+  description "upcase and downcase keep an invalid byte"
+  def test_case_invalid_utf8
+    assert_equal "\xE3A", "\xE3a".upcase
+    assert_equal "\xE3a", "\xE3A".downcase
+  end
+
 end
