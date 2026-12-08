@@ -32,6 +32,23 @@ class ExceptionTest < Picotest::Test
     assert_equal("StandardError", v)
   end
 
+  class MyError < StandardError
+  end
+
+  description "to_s of an exception class is the class name"
+  def test_exception_class_to_s
+    assert_equal("Exception", Exception.to_s)
+    assert_equal("RuntimeError", RuntimeError.to_s)
+    assert_equal("ExceptionTest::MyError", MyError.to_s)
+    v = nil
+    begin
+      raise "RAISE"
+    rescue => e
+      v = "#{e.class}: #{e}"
+    end
+    assert_equal("RuntimeError: RAISE", v)
+  end
+
   def test_exception_ensure
     v = nil
     begin
