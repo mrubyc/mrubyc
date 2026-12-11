@@ -276,10 +276,15 @@ static void c_exception_new(struct VM *vm, mrbc_value v[], int argc)
 
 #if MRBC_USE_STRING
 //================================================================
-/*! (method) message
+/*! (method) message, to_s
  */
 static void c_exception_message(struct VM *vm, mrbc_value v[], int argc)
 {
+  if( mrbc_type(v[0]) == MRBC_TT_CLASS ) {
+    mrbc_object_inspect(vm, v, argc);
+    return;
+  }
+
   mrbc_value value;
 
   if( v[0].exception->message ) {
