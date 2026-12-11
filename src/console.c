@@ -428,16 +428,10 @@ int mrbc_p_sub(const mrbc_value *v)
         mrbc_print( buf );
         i++;
       } else {
-        int raw_len = mrbc_string_utf8_size(s + i);
-        int valid = (raw_len >= 2 && i + raw_len <= size);
-        if( valid ) {
-          for( int j = 1; j < raw_len; j++ ) {
-            if( ((unsigned char)s[i + j] & 0xC0) != 0x80 ) { valid = 0; break; }
-          }
-        }
-        if( valid ) {
-          mrbc_nprint(s + i, raw_len);
-          i += raw_len;
+        int char_len = mrbc_string_utf8_char_len(s + i, s + size);
+        if( char_len >= 2 ) {
+          mrbc_nprint(s + i, char_len);
+          i += char_len;
         } else {
           char buf[5];
           buf[0] = '\\'; buf[1] = 'x';
