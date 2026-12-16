@@ -81,6 +81,56 @@ class ExceptionTest < Picotest::Test
     end
   end
 
+  class AbstractShape
+    def area
+      raise AbstractMethodError, "area must be implemented"
+    end
+  end
+
+  class Square < AbstractShape
+    def area
+      4
+    end
+  end
+
+  description "AbstractMethodError is raised from an abstract method"
+  def test_abstract_method_error
+    assert_equal(4, Square.new.area)
+    assert_raise(AbstractMethodError) do
+      AbstractShape.new.area
+    end
+    v = nil
+    begin
+      AbstractShape.new.area
+    rescue AbstractMethodError => e
+      v = "#{e.class}: #{e.message}"
+    end
+    assert_equal("AbstractMethodError: area must be implemented", v)
+  end
+
+  description "AbstractMethodError is not a StandardError"
+  def test_abstract_method_error_hierarchy
+    e = AbstractMethodError.new
+    assert(e.is_a?(Exception))
+    assert(!e.is_a?(StandardError))
+    assert(!e.is_a?(NotImplementedError))
+  end
+
+  description "a bare rescue does not catch AbstractMethodError"
+  def test_abstract_method_error_bare_rescue
+    v = nil
+    begin
+      begin
+        raise AbstractMethodError
+      rescue
+        v = :standard
+      end
+    rescue Exception
+      v = :exception
+    end
+    assert_equal(:exception, v)
+  end
+
   description "assert_raise also accepts an instance of an exception class to check its message"
   def test_argument_error_new
     assert_raise(ArgumentError, "wrong number of arguments") do
