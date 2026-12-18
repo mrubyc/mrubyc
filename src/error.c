@@ -304,6 +304,7 @@ static void c_exception_message(struct VM *vm, mrbc_value v[], int argc)
     Exception
       NoMemoryError
       NotImplementedError
+      AbstractMethodError
       StandardError
         ArgumentError
         IndexError
@@ -329,6 +330,7 @@ static void c_exception_message(struct VM *vm, mrbc_value v[], int argc)
 
   CLASS("NoMemoryError            < Exception")
   CLASS("NotImplementedError      < Exception")
+  CLASS("AbstractMethodError      < Exception")
   CLASS("StandardError            < Exception")
   CLASS("  ArgumentError          < StandardError")
   CLASS("  IndexError             < StandardError")
