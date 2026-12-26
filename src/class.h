@@ -237,6 +237,7 @@ mrbc_class *mrbc_define_module(struct VM *vm, const char *name);
 mrbc_class *mrbc_define_module_under(struct VM *vm, const mrbc_class *outer, const char *name);
 mrbc_method *mrbc_method_table_insert_entry(struct VM *vm, mrbc_class *cls, mrbc_sym sym_id);
 void mrbc_define_method(struct VM *vm, mrbc_class *cls, const char *name, mrbc_func_t cfunc);
+void mrbc_define_method_list(struct VM *vm, mrbc_class *cls, const struct MRBC_DEFINE_METHOD_LIST list[], int n_of_methods);
 mrbc_value mrbc_instance_new(struct VM *vm, mrbc_class *cls, int size);
 void mrbc_instance_delete(mrbc_value *v);
 int mrbc_instance_setiv(mrbc_value *target, mrbc_sym sym_id, mrbc_value *v);
@@ -320,38 +321,6 @@ static inline void mrbc_define_destructor( mrbc_class *cls, void (*destructor)(m
 static inline mrbc_value * mrbc_instance_getiv_p(mrbc_value *obj, mrbc_sym sym_id)
 {
   return mrbc_kv_get( &obj->instance->ivar, sym_id );
-}
-
-
-//================================================================
-/*! define method by method list.
-
-  @param  vm		dummy.
-  @param  cls		target class.
-  @param  list		method list.
-  @param  list_size	size of method list.
-
-<b>Code example</b>
-  @code
-  static const struct MRBC_DEFINE_METHOD_LIST method_list[] = {
-    { "method1", c_method1 },
-    { "method2", c_method2 },
-    // ...
-  };
-
-  mrbc_class *cls = mrbc_define_class(0, "MyClass", 0);
-  mrbc_define_method_list(0, cls, method_list, sizeof(method_list)/sizeof(method_list[0]));
-  @endcode
-
-  @details
-  This function is used to define multiple methods at once.
-  It is useful for defining many methods.
-*/
-static inline void mrbc_define_method_list(struct VM *vm, mrbc_class *cls, const struct MRBC_DEFINE_METHOD_LIST list[], int list_size)
-{
-  for( int i = 0; i < list_size; i++ ) {
-    mrbc_define_method(vm, cls, list[i].name, list[i].cfunc);
-  }
 }
 
 #ifdef __cplusplus

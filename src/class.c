@@ -284,7 +284,7 @@ mrbc_method * mrbc_method_table_insert_entry( struct VM *vm, mrbc_class *cls, mr
 /*! define method.
 
   @param  vm		pointer to vm.
-  @param  cls		pointer to class.
+  @param  cls		target class.
   @param  name		method name.
   @param  cfunc		pointer to function.
 */
@@ -314,6 +314,38 @@ void mrbc_define_method(struct VM *vm, mrbc_class *cls, const char *name, mrbc_f
     .sym_id = sym_id,
     .func = cfunc,
   };
+}
+
+
+//================================================================
+/*! define method by method list.
+
+  @param  vm            pointer to vm.
+  @param  cls           target class.
+  @param  list          method list.
+  @param  n_of_methods  num of methods in the list.
+
+<b>Code example</b>
+  @code
+  static const struct MRBC_DEFINE_METHOD_LIST method_list[] = {
+    { "method1", c_method1 },
+    { "method2", c_method2 },
+    // ...
+  };
+
+  mrbc_class *cls = mrbc_define_class(0, "MyClass", 0);
+  mrbc_define_method_list(0, cls, method_list, sizeof(method_list)/sizeof(method_list[0]));
+  @endcode
+
+  @details
+  This function is used to define multiple methods at once.
+  It is useful for defining many methods.
+*/
+void mrbc_define_method_list(struct VM *vm, mrbc_class *cls, const struct MRBC_DEFINE_METHOD_LIST list[], int n_of_methods)
+{
+  for( int i = 0; i < n_of_methods; i++ ) {
+    mrbc_define_method(vm, cls, list[i].name, list[i].cfunc);
+  }
 }
 
 
