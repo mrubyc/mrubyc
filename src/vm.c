@@ -1761,9 +1761,7 @@ static inline void sub_op_return( mrbc_vm *vm, mrbc_value *regs, int a )
       assert( mrbc_type(vm->exception) == MRBC_TT_NIL );
 
       // Save the return value in a box the pending return carries
-      // through the ensure. A register past the frame (regs[nregs])
-      // is not safe: a method the ensure clause calls builds its
-      // frame there.
+      // through the ensure.
       mrbc_value *box = mrbc_alloc( vm, sizeof(mrbc_value) );
       *box = regs[a];
       mrbc_set_tt( &regs[a], MRBC_TT_EMPTY );
