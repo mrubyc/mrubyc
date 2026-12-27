@@ -40,7 +40,7 @@
   @see mrbc_vtype in value.h
 */
 mrbc_class * const mrbc_class_tbl[MRBC_TT_MAXVAL+1] = {
-  0,                            // MRBC_TT_EMPTY     = 0,
+  MRBC_CLASS(NilClass),         // MRBC_TT_EMPTY     = 0,
   MRBC_CLASS(NilClass),         // MRBC_TT_NIL       = 1,
   MRBC_CLASS(FalseClass),       // MRBC_TT_FALSE     = 2,
   MRBC_CLASS(TrueClass),        // MRBC_TT_TRUE      = 3,
