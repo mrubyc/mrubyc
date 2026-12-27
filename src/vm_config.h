@@ -125,6 +125,11 @@
 // Use linear search to save a bit of memory.
 // #define MRBC_SYMBOL_SEARCH_LINEAR
 
+// Enable NaN boxing.
+// Pack pointers and other non-double values into unused NaN bit patterns
+// of 64-bit IEEE 754 floats.
+// #define MRBC_NAN_BOXING
+
 // Console new-line mode.
 // If you need to convert LF to CRLF in console output, enable the following:
 // #define MRBC_CONVERT_CRLF
