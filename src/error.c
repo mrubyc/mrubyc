@@ -24,6 +24,10 @@
 #include "mrubyc.h"
 
 /***** Constat values *******************************************************/
+#if !defined(MRBC_CLASS_NAME_BUF_SIZE)
+# define MRBC_CLASS_NAME_BUF_SIZE 40
+#endif
+
 /***** Macros ***************************************************************/
 /***** Typedefs *************************************************************/
 /***** Function prototypes **************************************************/
@@ -216,10 +220,11 @@ void mrbc_print_exception( const mrbc_value *v )
   if( mrbc_type(*v) != MRBC_TT_EXCEPTION ) return;
 
   const mrbc_exception *exc = v->exception;
-  const char *clsname = mrbc_symid_to_str(exc->cls->sym_id);
+  char namebuf[MRBC_CLASS_NAME_BUF_SIZE];
 
+  mrbc_symid_expand_str(exc->cls->sym_id, namebuf, sizeof(namebuf));
   mrbc_printf("Exception: %s (%s)\n",
-              exc->message ? (const char *)exc->message : clsname, clsname );
+    (exc->message ? (char *)exc->message : namebuf), namebuf );
 }
 
 
@@ -233,14 +238,15 @@ void mrbc_print_vm_exception( const struct VM *vm )
   if( mrbc_type(vm->exception) != MRBC_TT_EXCEPTION ) return;
 
   const mrbc_exception *exc = vm->exception.exception;
-  const char *clsname = mrbc_symid_to_str(exc->cls->sym_id);
+  char namebuf[MRBC_CLASS_NAME_BUF_SIZE];
 
+  mrbc_symid_expand_str(exc->cls->sym_id, namebuf, sizeof(namebuf));
   mrbc_printf("Exception(vm_id=%d):", vm->vm_id );
   if( exc->method_id ) {
     mrbc_printf(" in `%s':", mrbc_symid_to_str(exc->method_id) );
   }
   mrbc_printf(" %s (%s)\n",
-              exc->message ? (const char *)exc->message : clsname, clsname );
+    (exc->message ? (char *)exc->message : namebuf), namebuf );
 
   for( int i = 0; i < MRBC_EXCEPTION_CALL_NEST_LEVEL; i++ ) {
     if( !exc->call_nest[i] ) return;
@@ -290,7 +296,10 @@ static void c_exception_message(struct VM *vm, mrbc_value v[], int argc)
   if( v[0].exception->message ) {
     value = mrbc_string_new( vm, v[0].exception->message, v[0].exception->message_size );
   } else {
-    value = mrbc_string_new_cstr(vm, mrbc_symid_to_str(v->exception->cls->sym_id));
+    char namebuf[MRBC_CLASS_NAME_BUF_SIZE];
+
+    mrbc_symid_expand_str(v[0].exception->cls->sym_id, namebuf, sizeof(namebuf));
+    value = mrbc_string_new_cstr(vm, namebuf);
   }
 
   mrbc_decref( &v[0] );

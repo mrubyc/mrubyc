@@ -29,6 +29,9 @@
 
 /***** Constat values *******************************************************/
 #define CALL_MAXARGS 15		// 15 is CALL_MAXARGS in mruby
+#if !defined(MRBC_CLASS_NAME_BUF_SIZE)
+# define MRBC_CLASS_NAME_BUF_SIZE 40
+#endif
 
 
 /***** Macros ***************************************************************/
@@ -124,9 +127,12 @@ static void send_by_name( mrbc_vm *vm, mrbc_sym sym_id, int a, int c )
   // method missing?
   own_cls = mrbc_find_method( &method, cls, MRBC_SYM(method_missing));
   if( own_cls == NULL ) {
+    char namebuf[MRBC_CLASS_NAME_BUF_SIZE];
+
+    mrbc_symid_expand_str(cls->sym_id, namebuf, sizeof(namebuf));
     mrbc_raisef(vm, MRBC_CLASS(NoMethodError),
                 "undefined local variable or method '%s' for %s",
-                mrbc_symid_to_str(sym_id), mrbc_symid_to_str(cls->sym_id));
+                mrbc_symid_to_str(sym_id), namebuf);
     if( vm->callinfo_tail != 0 ) {
       vm->exception.exception->method_id = vm->callinfo_tail->method_id;
     }
@@ -820,8 +826,11 @@ static inline void op_getmcnst( mrbc_vm *vm, mrbc_value *regs EXT )
   while( !(ret = mrbc_get_class_const(cls, sym_id)) ) {
     cls = mrbc_traverse_class_tree( cls, nest_buf, &nest_idx );
     if( !cls ) {
+      char namebuf[MRBC_CLASS_NAME_BUF_SIZE];
+
+      mrbc_symid_expand_str(regs[a].cls->sym_id, namebuf, sizeof(namebuf));
       mrbc_raisef( vm, MRBC_CLASS(NameError), "uninitialized constant %s::%s",
-        mrbc_symid_to_str( regs[a].cls->sym_id ), mrbc_symid_to_str( sym_id ));
+        namebuf, mrbc_symid_to_str( sym_id ));
       return;
     }
     if( cls->flag_alias ) cls = cls->aliased;
@@ -1437,11 +1446,13 @@ static inline void op_super( mrbc_vm *vm, mrbc_value *regs EXT )
   mrbc_raise(vm, MRBC_CLASS(NoMethodError), "super called outside of method");
   return;
 
- RAISE_NO_SUPERCLASS_METHOD:
+ RAISE_NO_SUPERCLASS_METHOD:;
+  char namebuf[MRBC_CLASS_NAME_BUF_SIZE];
+
+  mrbc_symid_expand_str(callinfo->own_class->sym_id, namebuf, sizeof(namebuf));
   mrbc_raisef(vm, MRBC_CLASS(NoMethodError),
 	      "no superclass method '%s' for %s",
-	      mrbc_symid_to_str(callinfo->method_id),
-	      mrbc_symid_to_str(callinfo->own_class->sym_id));
+	      mrbc_symid_to_str(callinfo->method_id), namebuf);
   return;
 }
 
@@ -1739,7 +1750,7 @@ static inline void op_karg( mrbc_vm *vm, mrbc_value *regs EXT )
   mrbc_value v = mrbc_hash_remove_by_id( kdict, sym_id );
 
   if( mrbc_type(v) == MRBC_TT_EMPTY ) {
-    mrbc_raisef(vm, MRBC_CLASS(ArgumentError), "missing keywords: %s",
+    mrbc_raisef(vm, MRBC_CLASS(ArgumentError), "missing keyword: %s",
                 mrbc_symid_to_str(sym_id));
     return;
   }

@@ -166,7 +166,7 @@ typedef struct VM {
   mrbc_callinfo	  *callinfo_tail;	//!< Last point of CALLINFO link.
 
   struct RProc    *ret_blk;		//!< Return block.
-  mrbc_value	  exception;		//!< Raised exception or nil.
+  mrbc_value      exception;		//!< Raised exception or nil.
   mrbc_sym        callee_sym_id;	//!< Current called method.
   uint16_t        regs_size;		//!< size of regs[]
   mrbc_value      regs[];

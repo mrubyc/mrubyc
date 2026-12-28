@@ -327,6 +327,37 @@ void mrbc_separate_nested_symid(mrbc_sym sym_id, mrbc_sym *id1, mrbc_sym *id2)
 
 
 //================================================================
+int mrbc_symid_expand_str( mrbc_sym sym_id, char *buf, int buf_size )
+{
+  if( !mrbc_is_nested_symid(sym_id) ) {
+    const char *sym_name = mrbc_symid_to_str(sym_id);
+    int len = strlen(sym_name);
+
+    if( buf_size <= len ) len = buf_size - 1;
+    memcpy( buf, sym_name, len );
+    buf[len] = '\0';
+
+    return len;
+  }
+
+  // nested case
+  mrbc_sym id1, id2;
+  mrbc_separate_nested_symid( sym_id, &id1, &id2 );
+
+  int len = mrbc_symid_expand_str( id1, buf, buf_size );
+  buf_size = buf_size - len - 2;
+  if( buf_size <= 0 ) return len;
+  buf += len;
+  *buf++ = ':';
+  *buf++ = ':';
+  int len2 = mrbc_symid_expand_str( id2, buf, buf_size );
+
+  return len + 2 + len2;
+}
+
+
+
+//================================================================
 /*! constructor
 
   @param  vm	pointer to VM.

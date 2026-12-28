@@ -47,6 +47,7 @@ const char *mrbc_symid_to_str(mrbc_sym sym_id);
 mrbc_sym mrbc_search_symid(const char *str);
 void mrbc_make_nested_symbol_s(char *buf, mrbc_sym id1, mrbc_sym id2);
 void mrbc_separate_nested_symid(mrbc_sym sym_id, mrbc_sym *id1, mrbc_sym *id2);
+int mrbc_symid_expand_str(mrbc_sym sym_id, char *buf, int buf_size);
 mrbc_value mrbc_symbol_new(struct VM *vm, const char *str);
 void mrbc_debug_dump_symbol(void);
 void mrbc_symbol_statistics(int *total_used);

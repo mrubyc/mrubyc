@@ -30,6 +30,9 @@
 
 /***** Constant values ******************************************************/
 #define MRBC_PRINTF_MAX_WIDTH 82
+#if !defined(MRBC_CLASS_NAME_BUF_SIZE)
+# define MRBC_CLASS_NAME_BUF_SIZE 40
+#endif
 
 
 /***** Macros ***************************************************************/
@@ -597,12 +600,13 @@ int mrbc_print_sub(const mrbc_value *v)
     mrbc_printf("#<Handle:%08x>", MRBC_PTR_TO_UINT32(v->handle) );
     break;
 
-  case MRBC_TT_EXCEPTION:
-    mrbc_printf("#<%s: %s>", mrbc_symid_to_str(v->exception->cls->sym_id),
-                 v->exception->message ?
-                   (const char *)v->exception->message :
-                   mrbc_symid_to_str(v->exception->cls->sym_id) );
-    break;
+  case MRBC_TT_EXCEPTION:{
+    char namebuf[MRBC_CLASS_NAME_BUF_SIZE];
+
+    mrbc_symid_expand_str(v->exception->cls->sym_id, namebuf, sizeof(namebuf));
+    mrbc_printf("#<%s: %s>", namebuf,
+      v->exception->message ? (char *)v->exception->message : namebuf );
+  } break;
 
   default:
     mrbc_printf("Not support MRBC_TT_XX(%d)", mrbc_type(*v));
