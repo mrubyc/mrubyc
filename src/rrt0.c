@@ -297,19 +297,26 @@ mrbc_tcb * mrbc_tcb_new( int regs_size, enum MrbcTaskState task_state, int prior
 */
 mrbc_tcb * mrbc_create_task(const void *byte_code, mrbc_tcb *tcb)
 {
-  if( !tcb ) tcb = mrbc_tcb_new( MAX_REGS_SIZE, MRBC_TASK_DEFAULT_STATE, MRBC_TASK_DEFAULT_PRIORITY );
+  int allocated = (tcb == NULL);
+  if( allocated ) {
+    tcb = mrbc_tcb_new( MAX_REGS_SIZE, MRBC_TASK_DEFAULT_STATE, MRBC_TASK_DEFAULT_PRIORITY );
+  }
 
   tcb->priority_preemption = tcb->priority;
 
   // assign VM ID
   if( mrbc_vm_open( &tcb->vm ) == NULL ) {
     mrbc_printf("Error: Can't assign VM-ID.\n");
+    if( allocated ) mrbc_raw_free(tcb);
     return NULL;
   }
 
   if( mrbc_load_mrb(&tcb->vm, byte_code) != 0 ) {
     mrbc_print_vm_exception( &tcb->vm );
+    mrbc_decref( &tcb->vm.exception );
+    tcb->vm.exception = mrbc_nil_value();
     mrbc_vm_close( &tcb->vm );
+    if( allocated ) mrbc_raw_free(tcb);
     return NULL;
   }
   mrbc_vm_begin( &tcb->vm );
