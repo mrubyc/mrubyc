@@ -429,21 +429,25 @@ static void terminate_task( mrbc_tcb *tcb )
 
   // find task that called join.
   mrbc_hal_disable_irq();
-  for( mrbc_tcb *t = q_waiting_; t != NULL; t = t->next ) {
+  for( mrbc_tcb *t = q_waiting_; t != NULL; ) {
+    mrbc_tcb *next = t->next;
     if( t->reason == TASKREASON_JOIN && t->tcb_join == tcb ) {
       mrbc_task_q_delete(t);
       t->state = TASKSTATE_READY;
       t->reason = 0;
+      t->tcb_join = NULL;
       mrbc_task_q_insert(t);
     }
+    t = next;
   }
-  mrbc_hal_enable_irq();
 
   for( mrbc_tcb *t = q_suspended_; t != NULL; t = t->next ) {
     if( t->reason == TASKREASON_JOIN && t->tcb_join == tcb ) {
       t->reason = 0;
+      t->tcb_join = NULL;
     }
   }
+  mrbc_hal_enable_irq();
 }
 
 
