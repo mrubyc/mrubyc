@@ -327,34 +327,36 @@ void mrbc_separate_nested_symid(mrbc_sym sym_id, mrbc_sym *id1, mrbc_sym *id2)
 
 
 //================================================================
-int mrbc_symid_expand_str( mrbc_sym sym_id, char *buf, int buf_size )
+/*! expand symbol name
+
+  @param  sym_id	symbol ID
+  @param  buf	        output buffer
+  @param  buf_size	buffer size
+  @return 	        length of the expanded name
+*/
+int mrbc_expand_sym_name( mrbc_sym sym_id, char *buf, int buf_size )
 {
+  int n;
+
   if( !mrbc_is_nested_symid(sym_id) ) {
-    const char *sym_name = mrbc_symid_to_str(sym_id);
-    int len = strlen(sym_name);
+    n = mrbc_strcpy( buf, buf_size, mrbc_symid_to_str(sym_id) );
 
-    if( buf_size <= len ) len = buf_size - 1;
-    memcpy( buf, sym_name, len );
-    buf[len] = '\0';
+  } else {
+    // nested case.
+    mrbc_sym id1, id2;
+    mrbc_separate_nested_symid( sym_id, &id1, &id2 );
 
-    return len;
+    n = mrbc_expand_sym_name( id1, buf, buf_size );
+    n += mrbc_strcpy( buf+n, buf_size-n, "::" );
+    n += mrbc_expand_sym_name( id2, buf+n, buf_size-n );
   }
 
-  // nested case
-  mrbc_sym id1, id2;
-  mrbc_separate_nested_symid( sym_id, &id1, &id2 );
+  if( !(buf_size - n - 1) ) {
+    mrbc_strcpy( buf + buf_size - 3, 3, ".." );
+  }
 
-  int len = mrbc_symid_expand_str( id1, buf, buf_size );
-  buf_size = buf_size - len - 2;
-  if( buf_size <= 0 ) return len;
-  buf += len;
-  *buf++ = ':';
-  *buf++ = ':';
-  int len2 = mrbc_symid_expand_str( id2, buf, buf_size );
-
-  return len + 2 + len2;
+  return n;
 }
-
 
 
 //================================================================

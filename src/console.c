@@ -603,7 +603,7 @@ int mrbc_print_sub(const mrbc_value *v)
   case MRBC_TT_EXCEPTION:{
     char namebuf[MRBC_CLASS_NAME_BUF_SIZE];
 
-    mrbc_symid_expand_str(v->exception->cls->sym_id, namebuf, sizeof(namebuf));
+    mrbc_expand_sym_name(v->exception->cls->sym_id, namebuf, sizeof(namebuf));
     mrbc_printf("#<%s: %s>", namebuf,
       v->exception->message ? (char *)v->exception->message : namebuf );
   } break;

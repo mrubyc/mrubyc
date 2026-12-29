@@ -25,35 +25,18 @@
 /***** Local headers ********************************************************/
 #include "mrubyc.h"
 
+/***** Constat values *******************************************************/
+#if !defined(MRBC_CLASS_NAME_BUF_SIZE)
+# define MRBC_CLASS_NAME_BUF_SIZE 40
+#endif
+
+
 /***** Macros ***************************************************************/
 #define IS_CLASS_OR_MODULE(v) \
   (mrbc_type(v) == MRBC_TT_CLASS || mrbc_type(v) == MRBC_TT_MODULE)
 
 
 /***** Local functions ******************************************************/
-#if MRBC_USE_STRING
-//================================================================
-/*! set symbol name by symbol ID
- */
-static int set_sym_name_by_id( char *buf, int bufsiz, mrbc_sym sym_id )
-{
-  if( !mrbc_is_nested_symid(sym_id) ) {
-    return mrbc_strcpy( buf, bufsiz, mrbc_symid_to_str(sym_id) );
-  }
-
-  // nested case.
-  mrbc_sym id1, id2;
-  mrbc_separate_nested_symid( sym_id, &id1, &id2 );
-
-  int n = set_sym_name_by_id( buf, bufsiz, id1 );
-  n += mrbc_strcpy( buf+n, bufsiz-n, "::" );
-  n += set_sym_name_by_id( buf+n, bufsiz-n, id2 );
-
-  return n;
-}
-#endif
-
-
 /***** global functions *****************************************************/
 //================================================================
 /*! call initializer
@@ -94,24 +77,24 @@ void mrbc_instance_call_initialize( mrbc_vm *vm, mrbc_value v[], int argc )
  */
 void mrbc_object_inspect(mrbc_vm *vm, mrbc_value v[], int argc)
 {
-  char buf[64];		// max length of class (or object) name.
-  char *s = buf;
+  char namebuf[MRBC_CLASS_NAME_BUF_SIZE];
+  char *s = namebuf;
   mrbc_sym sym_id = mrbc_find_class_by_object(&v[0])->sym_id;
   int class_or_module = IS_CLASS_OR_MODULE(v[0]);
 
   if (!class_or_module) {
-    buf[0] = '#'; buf[1] = '<';
-    s = buf + 2;
+    namebuf[0] = '#'; namebuf[1] = '<';
+    s = namebuf + 2;
   }
 
-  int bufsiz = sizeof(buf) - (s - buf);
-  int n = set_sym_name_by_id( s, bufsiz, sym_id );
+  int bufsiz = sizeof(namebuf) - (s - namebuf);
+  int n = mrbc_expand_sym_name( sym_id, s, bufsiz );
 
   if (!class_or_module) {
     mrbc_snprintf(s+n, bufsiz-n, ":%08x>", MRBC_PTR_TO_UINT32(v->instance));
   }
 
-  SET_RETURN( mrbc_string_new_cstr( vm, buf ));
+  SET_RETURN( mrbc_string_new_cstr( vm, namebuf ));
 }
 #endif
 

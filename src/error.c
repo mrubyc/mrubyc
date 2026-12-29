@@ -222,7 +222,7 @@ void mrbc_print_exception( const mrbc_value *v )
   const mrbc_exception *exc = v->exception;
   char namebuf[MRBC_CLASS_NAME_BUF_SIZE];
 
-  mrbc_symid_expand_str(exc->cls->sym_id, namebuf, sizeof(namebuf));
+  mrbc_expand_sym_name(exc->cls->sym_id, namebuf, sizeof(namebuf));
   mrbc_printf("Exception: %s (%s)\n",
     (exc->message ? (char *)exc->message : namebuf), namebuf );
 }
@@ -240,7 +240,7 @@ void mrbc_print_vm_exception( const struct VM *vm )
   const mrbc_exception *exc = vm->exception.exception;
   char namebuf[MRBC_CLASS_NAME_BUF_SIZE];
 
-  mrbc_symid_expand_str(exc->cls->sym_id, namebuf, sizeof(namebuf));
+  mrbc_expand_sym_name(exc->cls->sym_id, namebuf, sizeof(namebuf));
   mrbc_printf("Exception(vm_id=%d):", vm->vm_id );
   if( exc->method_id ) {
     mrbc_printf(" in `%s':", mrbc_symid_to_str(exc->method_id) );
@@ -250,7 +250,8 @@ void mrbc_print_vm_exception( const struct VM *vm )
 
   for( int i = 0; i < MRBC_EXCEPTION_CALL_NEST_LEVEL; i++ ) {
     if( !exc->call_nest[i] ) return;
-    mrbc_printf("\tin `%s'\n", mrbc_symid_to_str(exc->call_nest[i]));
+    mrbc_expand_sym_name(exc->call_nest[i], namebuf, sizeof(namebuf));
+    mrbc_printf("\tin `%s'\n", namebuf );
   }
   mrbc_printf("\tin ...\n");
 }
@@ -298,7 +299,7 @@ static void c_exception_message(struct VM *vm, mrbc_value v[], int argc)
   } else {
     char namebuf[MRBC_CLASS_NAME_BUF_SIZE];
 
-    mrbc_symid_expand_str(v[0].exception->cls->sym_id, namebuf, sizeof(namebuf));
+    mrbc_expand_sym_name(v[0].exception->cls->sym_id, namebuf, sizeof(namebuf));
     value = mrbc_string_new_cstr(vm, namebuf);
   }
 

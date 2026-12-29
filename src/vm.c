@@ -129,7 +129,7 @@ static void send_by_name( mrbc_vm *vm, mrbc_sym sym_id, int a, int c )
   if( own_cls == NULL ) {
     char namebuf[MRBC_CLASS_NAME_BUF_SIZE];
 
-    mrbc_symid_expand_str(cls->sym_id, namebuf, sizeof(namebuf));
+    mrbc_expand_sym_name(cls->sym_id, namebuf, sizeof(namebuf));
     mrbc_raisef(vm, MRBC_CLASS(NoMethodError),
                 "undefined local variable or method '%s' for %s",
                 mrbc_symid_to_str(sym_id), namebuf);
@@ -828,7 +828,7 @@ static inline void op_getmcnst( mrbc_vm *vm, mrbc_value *regs EXT )
     if( !cls ) {
       char namebuf[MRBC_CLASS_NAME_BUF_SIZE];
 
-      mrbc_symid_expand_str(regs[a].cls->sym_id, namebuf, sizeof(namebuf));
+      mrbc_expand_sym_name(regs[a].cls->sym_id, namebuf, sizeof(namebuf));
       mrbc_raisef( vm, MRBC_CLASS(NameError), "uninitialized constant %s::%s",
         namebuf, mrbc_symid_to_str( sym_id ));
       return;
@@ -1449,7 +1449,7 @@ static inline void op_super( mrbc_vm *vm, mrbc_value *regs EXT )
  RAISE_NO_SUPERCLASS_METHOD:;
   char namebuf[MRBC_CLASS_NAME_BUF_SIZE];
 
-  mrbc_symid_expand_str(callinfo->own_class->sym_id, namebuf, sizeof(namebuf));
+  mrbc_expand_sym_name(callinfo->own_class->sym_id, namebuf, sizeof(namebuf));
   mrbc_raisef(vm, MRBC_CLASS(NoMethodError),
 	      "no superclass method '%s' for %s",
 	      mrbc_symid_to_str(callinfo->method_id), namebuf);
@@ -3019,9 +3019,11 @@ void mrbc_irep_inc_dec_ref( mrbc_irep *irep, int inc_dec )
 static void sub_op_def( mrbc_vm *vm, mrbc_class *cls, mrbc_irep *irep, mrbc_sym sym_id )
 {
   if( cls->flag_nomethod ) {
+    char namebuf[MRBC_CLASS_NAME_BUF_SIZE];
+
+    mrbc_expand_sym_name(cls->sym_id, namebuf, sizeof(namebuf));
     mrbc_raisef(vm, MRBC_CLASS(NotImplementedError),
-		"Adding methods to the %s class is not supported",
-		mrbc_symid_to_str(cls->sym_id));
+      "Adding methods to the %s class is not supported", namebuf);
     return;
   }
 
