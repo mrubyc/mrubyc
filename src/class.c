@@ -668,6 +668,8 @@ int mrbc_run_mrblib(const void *bytecode)
 
   if( mrbc_load_mrb(vm, bytecode) ) {
     mrbc_print_vm_exception(vm);
+    mrbc_decref(&vm->exception);
+    mrbc_vm_close(vm);
     return 2;
   }
 
