@@ -371,18 +371,18 @@ mrbc_value mrbc_symbol_new(struct VM *vm, const char *str)
   mrbc_sym sym_id = mrbc_search_symid( str );
   if( sym_id >= 0 ) goto DONE;
 
+  if( sym_index_pos >= MAX_SYMBOLS_COUNT ) {
+    mrbc_raisef(vm, MRBC_CLASS(Exception),
+                "Overflow MAX_SYMBOLS_COUNT for '%s'", str );
+    return mrbc_nil_value();
+  }
+
   // create symbol object dynamically.
   int size = strlen(str) + 1;
   char *buf = mrbc_raw_alloc_no_free(size);
 
   memcpy(buf, str, size);
   sym_id = add_index( calc_hash(buf), buf );
-  if( sym_id < 0 ) {
-    mrbc_raisef(vm, MRBC_CLASS(Exception),
-                "Overflow MAX_SYMBOLS_COUNT for '%s'", str );
-    return mrbc_nil_value();
-  }
-
   sym_id += OFFSET_BUILTIN_SYMBOL;
 
  DONE:
