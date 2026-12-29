@@ -36,7 +36,7 @@ class MyKargTest < Picotest::Test
   description 'karg without initial value'
   def test_karg_without_initial_value
     assert_equal true, @obj.without_initial_value(k: true)
-    assert_raise(ArgumentError, "missing keywords: k") do
+    assert_raise(ArgumentError, "missing keyword: k") do
       @obj.without_initial_value
     end
   end
@@ -68,4 +68,3 @@ class MyKargTest < Picotest::Test
   end
 
 end
-
