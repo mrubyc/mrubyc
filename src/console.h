@@ -74,6 +74,7 @@ typedef struct RPrintf {
 /***** Global variables *****************************************************/
 /***** Function prototypes **************************************************/
 //@cond
+void mrbc_print(const char *str);
 void mrbc_putchar(char c);
 void mrbc_print_symbol(mrbc_sym sym_id);
 void mrbc_nprint(const char *str, int size);
@@ -101,17 +102,6 @@ int mrbc_printf_pointer(mrbc_printf_t *pf, void *ptr);
 
 
 /***** Inline functions *****************************************************/
-
-//================================================================
-/*! output string
-
-  @param str	str
-*/
-static inline void mrbc_print(const char *str)
-{
-  mrbc_nprint( str, strlen(str) );
-}
-
 
 //================================================================
 /*! initialize data container.

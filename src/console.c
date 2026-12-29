@@ -127,6 +127,17 @@ static int mrbc_p_sub_hashkey(const mrbc_value *v)
 /***** Global functions *****************************************************/
 
 //================================================================
+/*! output string
+
+  @param  str	string
+*/
+void mrbc_print(const char *str)
+{
+  mrbc_nprint( str, strlen(str) );
+}
+
+
+//================================================================
 /*! output a character
 
   @param  c	character
